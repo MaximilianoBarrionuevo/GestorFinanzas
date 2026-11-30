@@ -45,17 +45,17 @@ export default function ServiceForm({ userId, onAdd }: ServiceFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="p-6 border border-slate-100 rounded-2xl bg-white/90 backdrop-blur-sm shadow-md space-y-5"
+      className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6 space-y-5"
     >
-      <h2 className="text-xl font-bold text-[#2E6F40] text-center">Agregar servicio</h2>
+      <h2 className="text-lg font-semibold text-slate-900">Nuevo servicio</h2>
 
       {/* Nombre */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Nombre del servicio
         </label>
         <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-emerald-200">
-          <Tag className="w-5 h-5 text-gray-400 mr-2" />
+          <Tag className="w-5 h-5 text-slate-400 mr-2" />
           <input
             type="text"
             placeholder="Ej: Netflix"
@@ -68,9 +68,9 @@ export default function ServiceForm({ userId, onAdd }: ServiceFormProps) {
 
       {/* Monto */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Monto</label>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Monto</label>
         <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-emerald-200">
-          <DollarSign className="w-5 h-5 text-gray-400 mr-2" />
+          <DollarSign className="w-5 h-5 text-slate-400 mr-2" />
           <input
             type="number"
             min={0}
@@ -85,9 +85,9 @@ export default function ServiceForm({ userId, onAdd }: ServiceFormProps) {
 
       {/* Frecuencia */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">Frecuencia</label>
+        <label className="block text-sm font-medium text-slate-700 mb-1">Frecuencia</label>
         <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-emerald-200">
-          <Repeat className="w-5 h-5 text-gray-400 mr-2" />
+          <Repeat className="w-5 h-5 text-slate-400 mr-2" />
           <select
             value={frecuencia}
             onChange={e => setFrecuencia(e.target.value as "mensual" | "anual" | "unico")}
@@ -102,11 +102,11 @@ export default function ServiceForm({ userId, onAdd }: ServiceFormProps) {
 
       {/* Próximo vencimiento */}
       <div>
-        <label className="block text-sm font-medium text-gray-700 mb-1">
+        <label className="block text-sm font-medium text-slate-700 mb-1">
           Próximo vencimiento
         </label>
         <div className="flex items-center border border-slate-200 rounded-xl px-3 py-2.5 focus-within:ring-2 focus-within:ring-emerald-200">
-          <CalendarClock className="w-5 h-5 text-gray-400 mr-2" />
+          <CalendarClock className="w-5 h-5 text-slate-400 mr-2" />
           <input
             type="date"
             value={proximoPago}
@@ -116,7 +116,7 @@ export default function ServiceForm({ userId, onAdd }: ServiceFormProps) {
         </div>
       </div>
 
-      {error && <p className="text-sm text-red-600 text-center">{error}</p>}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
 
       <button
         type="submit"

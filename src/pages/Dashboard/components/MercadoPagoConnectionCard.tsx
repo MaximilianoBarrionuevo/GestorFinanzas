@@ -30,7 +30,7 @@ export default function MercadoPagoConnectionCard({
   const connected = status?.connected ?? false
 
   return (
-    <div className="rounded-2xl border border-slate-100 bg-white/90 backdrop-blur-sm shadow-md p-4 flex flex-wrap items-center justify-between gap-3">
+    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
       <div className="flex items-center gap-3 min-w-0">
         <span className="p-2 rounded-xl bg-sky-50 text-sky-600 shrink-0">
           <Wallet className="w-5 h-5" />

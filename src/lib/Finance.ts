@@ -20,6 +20,31 @@ export const tipoLabel: Record<investmentType, string> = {
   OTRO: "Otro",
 }
 
+// ---------------------------------------------------------------------------
+// Fechas: todo se maneja como fecha LOCAL "YYYY-MM-DD". Nunca usar
+// `toISOString()` para "hoy": devuelve la fecha UTC, que en Argentina (UTC-3)
+// ya es el día siguiente a partir de las 21 hs.
+// ---------------------------------------------------------------------------
+
+/** Parsea "YYYY-MM-DD" como fecha local, evitando el corrimiento de un día que da `new Date(str)` (UTC). */
+export function parseIsoDate(dateStr: string): Date {
+  const [year, month, day] = dateStr.split("-").map(Number)
+  return new Date(year, month - 1, day)
+}
+
+/** Formatea una fecha como "YYYY-MM-DD" usando la zona horaria local. */
+export function toIsoDate(date: Date): string {
+  const y = date.getFullYear()
+  const m = String(date.getMonth() + 1).padStart(2, "0")
+  const d = String(date.getDate()).padStart(2, "0")
+  return `${y}-${m}-${d}`
+}
+
+/** Fecha de hoy (local) como "YYYY-MM-DD". Llamarla en el momento de usarla, no guardarla a nivel de módulo. */
+export function todayIso(now = new Date()): string {
+  return toIsoDate(now)
+}
+
 export const formatArs = (value: number) =>
   `$${Math.round(value).toLocaleString("es-AR")}`
 
@@ -35,14 +60,25 @@ export type PeriodTotals = {
 }
 
 /** Calcula ingresos/egresos/tasa de ahorro para un conjunto de transacciones. */
+/**
+ * Categoría del ingreso que se registra al cobrar un gasto compartido. No es
+ * un ingreso real: es plata de un gasto que vuelve, así que resta de egresos.
+ */
+export const CATEGORIA_REINTEGRO = "Reintegro"
+
+export const esReintegro = (t: Pick<transactions, "type" | "category">) =>
+  t.type === "ingreso" && t.category === CATEGORIA_REINTEGRO
+
 export function calcPeriodTotals(transactionsList: transactions[]): PeriodTotals {
   const ingresos = transactionsList
-    .filter(t => t.type === "ingreso")
+    .filter(t => t.type === "ingreso" && !esReintegro(t))
     .reduce((acc, t) => acc + t.amount, 0)
 
-  const egresos = transactionsList
-    .filter(t => t.type === "egreso")
-    .reduce((acc, t) => acc + t.amount, 0)
+  // Los reintegros (te devolvieron parte de un gasto compartido) bajan el gasto
+  // en vez de inflar los ingresos. El saldo queda igual.
+  const reintegros = transactionsList.filter(esReintegro).reduce((acc, t) => acc + t.amount, 0)
+  const egresos =
+    transactionsList.filter(t => t.type === "egreso").reduce((acc, t) => acc + t.amount, 0) - reintegros
 
   const invertido = transactionsList
     .filter(t => t.type === "egreso" && t.category.startsWith("Inversión"))
@@ -173,23 +209,24 @@ export function buildInvestmentPositions(purchases: investmentPurchase[]): inves
 /** Calcula la próxima fecha de vencimiento de un servicio recurrente, a partir de su vencimiento actual. */
 export function calcProximaFecha(fechaActual: string, frecuencia: "mensual" | "anual" | "unico"): string {
   const [year, month, day] = fechaActual.split("-").map(Number)
-  const date = new Date(year, month - 1, day)
 
-  if (frecuencia === "mensual") date.setMonth(date.getMonth() + 1)
-  if (frecuencia === "anual") date.setFullYear(date.getFullYear() + 1)
+  if (frecuencia === "unico") return fechaActual
 
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
+  // Se suma al mes/año sin pasar por Date.setMonth: este último desborda
+  // (31/01 + 1 mes = 03/03). Si el día no existe en el mes destino, se usa el
+  // último día de ese mes (31/01 -> 28/02, 29/02 -> 28/02 del año siguiente).
+  const targetMonthIndex = frecuencia === "mensual" ? year * 12 + (month - 1) + 1 : (year + 1) * 12 + (month - 1)
+  const targetYear = Math.floor(targetMonthIndex / 12)
+  const targetMonth = targetMonthIndex % 12
+  const ultimoDiaDelMes = new Date(targetYear, targetMonth + 1, 0).getDate()
+
+  return toIsoDate(new Date(targetYear, targetMonth, Math.min(day, ultimoDiaDelMes)))
 }
 
 /** Estado de vencimiento de un servicio, para decidir qué mostrar en la card. */
 export function calcEstadoServicio(proximoPago: string, now = new Date()) {
-  const todayStr = now.toISOString().split("T")[0]
-  const diffDays = Math.round(
-    (new Date(proximoPago).getTime() - new Date(todayStr).getTime()) / (1000 * 60 * 60 * 24)
-  )
+  const hoy = new Date(now.getFullYear(), now.getMonth(), now.getDate())
+  const diffDays = Math.round((parseIsoDate(proximoPago).getTime() - hoy.getTime()) / (1000 * 60 * 60 * 24))
 
   if (diffDays < 0) return { estado: "vencido" as const, diffDays }
   if (diffDays <= 5) return { estado: "por_vencer" as const, diffDays }
@@ -229,31 +266,53 @@ export function calcCostoAcumulado(compras: investmentPurchase[]) {
 }
 
 export type NetWorthSummary = {
+  // Pesos disponibles: saldo de caja (ingresos - egresos) menos lo apartado como ahorro en ARS.
   saldoLiquido: number
   ahorroArs: number
+  ahorroUsd: number
+  // Ahorro en USD valuado en ARS con `cotizacionUsd` (null si no hay cotización).
+  ahorroUsdArs: number | null
+  cotizacionUsd: number | null
   valorInversiones: number
   patrimonioNeto: number
-  patrimonioAValorActual: boolean // false si alguna inversión no tiene valuación cargada
+  patrimonioAValorActual: boolean // false si alguna inversión con tenencia no tiene valuación cargada
+  usdSinCotizacion: boolean // true si hay USD ahorrados pero no se pudo valuarlos (no suman al patrimonio)
 }
 
-/** Patrimonio neto = saldo líquido + ahorro (ARS+USD convertido) + inversiones (a valor actual si está disponible, si no a costo). */
+/**
+ * Patrimonio neto = caja en ARS + ahorro en USD (convertido) + inversiones.
+ *
+ * Cómo se registra cada cosa (y por qué la suma no duplica nada):
+ * - "Agregar ahorro" en ARS NO crea un egreso: solo aparta plata que ya está
+ *   en el saldo de caja. Por eso el ahorro ARS ya está dentro de `saldo` y no
+ *   se vuelve a sumar; se resta para mostrar el líquido disponible.
+ * - "Comprar USD" SÍ crea un egreso en ARS (sale de caja), así que los USD
+ *   tienen que sumarse aparte, convertidos a la cotización actual.
+ * - Las inversiones se registran como egreso al comprar, así que se suman a
+ *   valor actual (o a costo si no hay valuación).
+ */
 export function calcNetWorth(
   saldo: number,
-  ahorroArs: number,
+  ahorro: { ARS: number; USD: number },
+  cotizacionUsd: number | null,
   positions: investmentPosition[]
 ): NetWorthSummary {
-  const valorInversiones = positions.reduce(
-    (acc, p) => acc + (p.valorActualArs ?? p.costoTotalArs),
-    0
-  )
-  const patrimonioAValorActual = positions.length === 0 || positions.every(p => p.valorActualArs != null)
+  const abiertas = positions.filter(p => p.cantidadTotal > 0)
+  const valorInversiones = abiertas.reduce((acc, p) => acc + (p.valorActualArs ?? p.costoTotalArs), 0)
+  const patrimonioAValorActual = abiertas.every(p => p.valorActualArs != null)
+
+  const ahorroUsdArs = cotizacionUsd != null && cotizacionUsd > 0 ? ahorro.USD * cotizacionUsd : null
 
   return {
-    saldoLiquido: saldo,
-    ahorroArs,
+    saldoLiquido: saldo - ahorro.ARS,
+    ahorroArs: ahorro.ARS,
+    ahorroUsd: ahorro.USD,
+    ahorroUsdArs,
+    cotizacionUsd,
     valorInversiones,
-    patrimonioNeto: saldo + ahorroArs + valorInversiones,
+    patrimonioNeto: saldo + (ahorroUsdArs ?? 0) + valorInversiones,
     patrimonioAValorActual,
+    usdSinCotizacion: ahorro.USD > 0 && ahorroUsdArs == null,
   }
 }
 
@@ -265,18 +324,6 @@ export function calcNetWorth(
 // una, a partir de la fecha de compra y el día de cierre de la tarjeta.
 // ---------------------------------------------------------------------------
 
-/** Parsea "YYYY-MM-DD" como fecha local, evitando el corrimiento de un día que da `new Date(str)` (UTC). */
-function parseIsoDate(dateStr: string): Date {
-  const [year, month, day] = dateStr.split("-").map(Number)
-  return new Date(year, month - 1, day)
-}
-
-function toIsoDate(date: Date): string {
-  const y = date.getFullYear()
-  const m = String(date.getMonth() + 1).padStart(2, "0")
-  const d = String(date.getDate()).padStart(2, "0")
-  return `${y}-${m}-${d}`
-}
 
 /**
  * Clave del ciclo (año*12 + mes, absoluto) al que pertenece una fecha: si cae
@@ -310,23 +357,41 @@ export function currentCardCycleKey(diaCierre: number, now = new Date()): number
 }
 
 /**
- * Resumen del ciclo actual de una tarjeta: cuánto se acumuló hasta ahora (solo
- * las cuotas que caen en el ciclo abierto), cuánto queda comprometido contra
- * el cupo (ciclo actual + cuotas futuras todavía no cerradas), y el detalle
- * de qué cuota de qué gasto aporta al ciclo actual.
+ * Estado de una tarjeta, separado en dos partes como un resumen real:
+ *
+ * - Resumen a pagar: el último ciclo que YA CERRÓ (su fecha de cierre ya
+ *   pasó). Es lo que vence en la próxima fecha de vencimiento y lo único que
+ *   se puede pagar con "Pagar resumen". Si quedaron ciclos anteriores sin
+ *   pagar (posteriores a `ultimoCicloPagado`), también se suman acá.
+ * - Ciclo abierto: lo que se viene acumulando desde el último cierre. No se
+ *   puede pagar todavía porque puede seguir sumando consumos hasta el cierre.
+ *
+ * Ejemplo (cierre 20, vence 5): el 30/11 el resumen a pagar es el que cerró el
+ * 20/11 y vence el 05/12; el ciclo abierto cierra el 20/12 y vence el 05/01.
+ *
+ * Si la tarjeta nunca se pagó desde la app (`ultimoCicloPagado` null), solo se
+ * toma el último ciclo cerrado como pendiente: los anteriores se asumen pagos.
  */
 export function buildCardCycleSummary(
   tarjeta: creditCard,
   gastos: cardExpense[],
   now = new Date()
 ): cardCycleSummary {
-  const todayCycle = cardCycleKey(now, tarjeta.diaCierre)
-  const fechaCierreActual = cycleKeyToCierreDate(todayCycle, tarjeta.diaCierre)
+  const cicloAbierto = cardCycleKey(now, tarjeta.diaCierre)
+  const cicloCerrado = cicloAbierto - 1
+  const primerCicloImpago =
+    tarjeta.ultimoCicloPagado != null ? tarjeta.ultimoCicloPagado + 1 : cicloCerrado
+
+  const fechaCierreActual = cycleKeyToCierreDate(cicloAbierto, tarjeta.diaCierre)
   const fechaVencimientoActual = proximaFechaConDia(fechaCierreActual, tarjeta.diaVencimiento)
+  const fechaCierreAPagar = cycleKeyToCierreDate(cicloCerrado, tarjeta.diaCierre)
+  const fechaVencimientoAPagar = proximaFechaConDia(fechaCierreAPagar, tarjeta.diaVencimiento)
 
   let resumenActual = 0
+  let resumenAPagar = 0
   let deudaPendiente = 0
   const items: cardCycleItem[] = []
+  const itemsAPagar: cardCycleItem[] = []
 
   for (const gasto of gastos) {
     const baseCycle = cardCycleKey(parseIsoDate(gasto.fechaCompra), tarjeta.diaCierre)
@@ -334,27 +399,38 @@ export function buildCardCycleSummary(
 
     for (let k = 1; k <= gasto.cuotasTotal; k++) {
       const cycle = baseCycle + (k - 1)
-      if (cycle === todayCycle) {
+      const item = { gasto, cuotaNumero: k, montoCuota }
+
+      if (cycle === cicloAbierto) {
         resumenActual += montoCuota
-        items.push({ gasto, cuotaNumero: k, montoCuota })
+        items.push(item)
       }
-      // La deuda pendiente incluye el ciclo actual (todavía no se pagó) y las cuotas futuras.
-      if (cycle >= todayCycle) {
+      if (cycle >= primerCicloImpago && cycle <= cicloCerrado) {
+        resumenAPagar += montoCuota
+        itemsAPagar.push(item)
+      }
+      // Deuda = todo lo que todavía no se pagó: resumen cerrado impago + ciclo abierto + cuotas futuras.
+      if (cycle >= primerCicloImpago) {
         deudaPendiente += montoCuota
       }
     }
   }
 
   const cupoDisponible = tarjeta.cupo != null ? tarjeta.cupo - deudaPendiente : null
-  const cicloActualPagado = tarjeta.ultimoCicloPagado != null && tarjeta.ultimoCicloPagado >= todayCycle
+  const porFecha = (a: cardCycleItem, b: cardCycleItem) => a.gasto.fechaCompra.localeCompare(b.gasto.fechaCompra)
 
   return {
+    resumenAPagar,
+    cicloAPagar: cicloCerrado,
+    fechaCierreAPagar: toIsoDate(fechaCierreAPagar),
+    fechaVencimientoAPagar: toIsoDate(fechaVencimientoAPagar),
+    resumenAPagarPagado: primerCicloImpago > cicloCerrado,
+    itemsAPagar: itemsAPagar.sort(porFecha),
     resumenActual,
-    deudaPendiente,
-    cupoDisponible,
     fechaCierreActual: toIsoDate(fechaCierreActual),
     fechaVencimientoActual: toIsoDate(fechaVencimientoActual),
-    cicloActualPagado,
-    items: items.sort((a, b) => a.gasto.fechaCompra.localeCompare(b.gasto.fechaCompra)),
+    items: items.sort(porFecha),
+    deudaPendiente,
+    cupoDisponible,
   }
 }

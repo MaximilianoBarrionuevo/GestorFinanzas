@@ -89,7 +89,7 @@ export default function PositionDetailModal({
 
   return (
     <>
-      <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50 p-4">
+      <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
         <div className="bg-white rounded-2xl shadow-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
           {/* Header */}
           <div className="flex items-start justify-between gap-3 p-6 pb-4 border-b border-slate-100">

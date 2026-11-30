@@ -74,3 +74,23 @@ export async function fetchCurrentPrice(
 export function hasAutoPrice(activo: string, tipo: investmentType): boolean {
   return tipo === "CRYPTO" && activo.trim().toUpperCase() in COINGECKO_IDS
 }
+
+const DOLAR_MEP_URL = "https://dolarapi.com/v1/dolares/bolsa"
+
+/**
+ * Cotización del dólar MEP (precio de compra) desde dolarapi.com (gratis, sin
+ * key, CORS abierto). Se usa el precio de COMPRA porque es lo que obtendrías
+ * hoy si vendieras tus USD: valuación conservadora del patrimonio.
+ * Devuelve null si falla la request.
+ */
+export async function fetchDolarMep(): Promise<number | null> {
+  try {
+    const res = await fetch(DOLAR_MEP_URL)
+    if (!res.ok) return null
+    const data: { compra?: number; venta?: number } = await res.json()
+    const valor = data.compra ?? data.venta
+    return typeof valor === "number" && valor > 0 ? valor : null
+  } catch {
+    return null
+  }
+}

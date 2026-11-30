@@ -88,7 +88,7 @@ export default function CardDetailModal({
 
   return (
     <>
-      <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50 p-4">
+      <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
         <div className="bg-white rounded-2xl shadow-lg w-full max-w-2xl max-h-[90vh] overflow-y-auto">
           {/* Header */}
           <div className="flex items-start justify-between gap-3 p-6 pb-4 border-b border-slate-100">
@@ -111,22 +111,29 @@ export default function CardDetailModal({
             {/* Resumen del ciclo */}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-                <p className="text-xs text-slate-500">Resumen actual</p>
+                <p className="text-xs text-slate-500">Resumen a pagar</p>
+                <p className="text-sm font-semibold text-slate-800">{formatArs(summary.resumenAPagar)}</p>
+                <p className="text-[11px] text-slate-400">
+                  {summary.resumenAPagarPagado ? "Pagado" : `Vence ${formatFecha(summary.fechaVencimientoAPagar)}`}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">Ciclo abierto</p>
                 <p className="text-sm font-semibold text-slate-800">{formatArs(summary.resumenActual)}</p>
+                <p className="text-[11px] text-slate-400">
+                  Cierra {formatFecha(summary.fechaCierreActual)} · vence {formatFecha(summary.fechaVencimientoActual)}
+                </p>
+              </div>
+              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
+                <p className="text-xs text-slate-500">Deuda total</p>
+                <p className="text-sm font-semibold text-slate-800">{formatArs(summary.deudaPendiente)}</p>
+                <p className="text-[11px] text-slate-400">Incluye cuotas futuras</p>
               </div>
               <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
                 <p className="text-xs text-slate-500">Cupo disponible</p>
                 <p className="text-sm font-semibold text-slate-800">
                   {summary.cupoDisponible != null ? formatArs(summary.cupoDisponible) : "sin límite"}
                 </p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-                <p className="text-xs text-slate-500">Cierra</p>
-                <p className="text-sm font-semibold text-slate-800">{formatFecha(summary.fechaCierreActual)}</p>
-              </div>
-              <div className="rounded-xl bg-slate-50 border border-slate-100 p-3">
-                <p className="text-xs text-slate-500">Vence</p>
-                <p className="text-sm font-semibold text-slate-800">{formatFecha(summary.fechaVencimientoActual)}</p>
               </div>
             </div>
 
@@ -147,14 +154,18 @@ export default function CardDetailModal({
               </div>
             )}
 
-            {/* Cuotas que componen el ciclo actual */}
-            {summary.items.length > 0 && (
-              <div>
+            {/* Cuotas que componen el resumen a pagar y el ciclo abierto */}
+            {[
+              { titulo: "Compone el resumen a pagar", lista: summary.itemsAPagar },
+              { titulo: "Compone el ciclo abierto", lista: summary.items },
+            ].map(({ titulo, lista }) =>
+              lista.length === 0 ? null : (
+              <div key={titulo}>
                 <p className="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2">
-                  Compone el resumen actual
+                  {titulo}
                 </p>
                 <ul className="space-y-1.5">
-                  {summary.items.map(item => (
+                  {lista.map(item => (
                     <li
                       key={`${item.gasto.id}-${item.cuotaNumero}`}
                       className="flex items-center justify-between text-sm bg-slate-50 border border-slate-100 rounded-lg px-3 py-2"
@@ -170,6 +181,7 @@ export default function CardDetailModal({
                   ))}
                 </ul>
               </div>
+              )
             )}
 
             {/* Editar / eliminar tarjeta */}

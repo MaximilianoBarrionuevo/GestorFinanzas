@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useState } from "react"
 import { useSearchParams } from "react-router-dom"
-import { ArrowLeftRight, CalendarClock, CreditCard, LayoutDashboard, TrendingUp } from "lucide-react"
+import { ArrowLeftRight, CalendarClock, CreditCard, FlaskConical, LayoutDashboard, LogOut, TrendingUp, Users } from "lucide-react"
+import { isDemoMode } from "../../supabaseClient"
 import type { transactions, investmentPurchase } from "../../types/types"
 import SummaryCards from "./components/SummaryCards"
 import Charts from "./components/Charts"
 import RecentTransactions from "./components/RecentTransactions"
 import UpcomingServices from "./components/UpcomingServices"
-import TransactionForm from "./components/TransactionForm"
+import TransactionForm, { type SharedPart } from "./components/TransactionForm"
+import SharedExpensesSection from "./components/SharedExpensesSection"
 import { useAuth } from "../../Context/AuthContext"
 import { useToast } from "../../Context/ToastContext"
 import EditTransactionModal from "./components/EditTransactionModal"
@@ -27,7 +29,9 @@ import { useInvestments } from "../../Hooks/useInvestments"
 import { useSavings } from "../../Hooks/useSavings"
 import { useCreditCards } from "../../Hooks/useCreditCards"
 import { useMercadoPago } from "../../Hooks/useMercadoPago"
-import { calcPeriodTotals, calcNetWorth, filterCurrentMonth, calcProximaFecha, currentCardCycleKey } from "../../lib/Finance"
+import { useDolarRate } from "../../Hooks/useDolarRate"
+import { useSharedExpenses } from "../../Hooks/useSharedExpenses"
+import { calcPeriodTotals, calcNetWorth, filterCurrentMonth, calcProximaFecha, todayIso, CATEGORIA_REINTEGRO, formatArs } from "../../lib/Finance"
 import type { services, creditCard, cardCycleSummary } from "../../types/types"
 
 const TABS: TabItem[] = [
@@ -36,6 +40,7 @@ const TABS: TabItem[] = [
   { id: "inversion", label: "Ahorro e inversión", icon: TrendingUp },
   { id: "tarjetas", label: "Tarjetas", icon: CreditCard },
   { id: "servicios", label: "Servicios", icon: CalendarClock },
+  { id: "compartidos", label: "Compartidos", icon: Users },
 ]
 
 export default function Dashboard() {
@@ -48,6 +53,16 @@ export default function Dashboard() {
     useTransactions(user?.id)
   const { servicesList, addService, editService, removeService } = useServices(user?.id)
   const {
+    sharedList,
+    loading: sharedLoading,
+    addShared,
+    markCollected,
+    reopen: reopenShared,
+    removeShared,
+    afterTransactionDeleted,
+  } = useSharedExpenses(user?.id)
+  const {
+    purchases,
     positions,
     loading: investmentsLoading,
     addPurchase,
@@ -113,10 +128,28 @@ export default function Dashboard() {
   const historicos = useMemo(() => calcPeriodTotals(transactionsList), [transactionsList])
   // Totales del mes en curso (para las cards de ingresos/egresos/tasa de ahorro).
   const delMes = useMemo(() => calcPeriodTotals(filterCurrentMonth(transactionsList)), [transactionsList])
+  // Mismo tramo del mes anterior (del 1 al día de hoy), para comparar en igualdad de condiciones.
+  const mesAnteriorAlDia = useMemo(() => {
+    const now = new Date()
+    const ref = new Date(now.getFullYear(), now.getMonth() - 1, 1)
+    const delMesAnterior = filterCurrentMonth(transactionsList, ref)
+    return calcPeriodTotals(delMesAnterior.filter(t => Number(t.date.slice(8, 10)) <= now.getDate()))
+  }, [transactionsList])
+
+  // Cotización para valuar los USD ahorrados: dólar MEP en vivo y, si falla,
+  // la última TCR que cargaste en una operación en USD.
+  const dolarMep = useDolarRate()
+  const ultimaTcrCargada = useMemo(() => {
+    const conTcr = purchases
+      .filter(p => p.moneda === "USD" && p.exchangeRate != null && p.exchangeRate > 0)
+      .sort((a, b) => b.fechaCompra.localeCompare(a.fechaCompra))
+    return conTcr[0]?.exchangeRate ?? null
+  }, [purchases])
+  const cotizacionUsd = dolarMep ?? ultimaTcrCargada
 
   const netWorth = useMemo(
-    () => calcNetWorth(historicos.saldo, savings.ARS, positions),
-    [historicos.saldo, savings.ARS, positions]
+    () => calcNetWorth(historicos.saldo, savings, cotizacionUsd, positions),
+    [historicos.saldo, savings, cotizacionUsd, positions]
   )
 
   const proximoServicio = useMemo(() => {
@@ -124,8 +157,54 @@ export default function Dashboard() {
     return [...servicesList].sort((a, b) => a.proximo_pago.localeCompare(b.proximo_pago))[0]
   }, [servicesList])
 
-  const handleAddTransaction = async (transaction: Omit<transactions, "id" | "user_id">) => {
-    await addTransaction(transaction)
+  const handleAddTransaction = async (transaction: Omit<transactions, "id" | "user_id">, compartido?: SharedPart) => {
+    const created = await addTransaction(transaction)
+    if (created && compartido) {
+      await addShared(created.id, compartido.persona, compartido.monto)
+    }
+  }
+
+  // Personas con las que ya compartiste, la más reciente primero (para sugerirla en el form).
+  const personasCompartidas = useMemo(
+    () => [...new Set([...sharedList].sort((a, b) => b.created_at.localeCompare(a.created_at)).map(s => s.persona))],
+    [sharedList]
+  )
+
+  const handleCollectShared = async (ids: string[], fecha: string, registrarIngreso: boolean) => {
+    const items = sharedList.filter(s => ids.includes(s.id))
+    if (items.length === 0) return false
+    const total = items.reduce((acc, s) => acc + s.monto, 0)
+    const personas = [...new Set(items.map(s => s.persona))].join(", ")
+
+    let cobroTxId: string | null = null
+    if (registrarIngreso) {
+      const tx = await addTransaction({
+        amount: total,
+        category: CATEGORIA_REINTEGRO,
+        description:
+          items.length === 1
+            ? `${personas} te devolvió: ${transactionsList.find(t => t.id === items[0].transaccionId)?.description || "gasto compartido"}`
+            : `${personas} te devolvió ${items.length} gastos compartidos`,
+        date: fecha,
+        type: "ingreso",
+      })
+      if (!tx) return false
+      cobroTxId = tx.id
+    }
+
+    const ok = await markCollected(ids, `${fecha}T12:00:00.000Z`, cobroTxId)
+    if (ok) showSuccess(`Cobro de ${formatArs(total)} registrado`)
+    return ok
+  }
+
+  const handleUndoCollect = async (ids: string[], cobroTransaccionId: string | null) => {
+    if (cobroTransaccionId) {
+      // Borrar el reintegro ya deja los gastos pendientes (ver afterTransactionDeleted).
+      const ok = await removeTransaction(cobroTransaccionId)
+      if (ok) await afterTransactionDeleted(cobroTransaccionId)
+      return
+    }
+    await reopenShared(ids)
   }
 
   const handleRegisterOperation: React.ComponentProps<typeof InvestmentSection>["onRegisterOperation"] = async purchase => {
@@ -168,33 +247,33 @@ export default function Dashboard() {
   }
 
   const handleUsdPurchase = async (arsCost: number, usdAmount: number, rate: number) => {
-    const todayStr = new Date().toISOString().split("T")[0]
     const created = await addTransaction({
       amount: arsCost,
       category: "Compra USD",
       description: `Compra de USD ${usdAmount.toLocaleString("en-US")} a TCR ${rate.toLocaleString("es-AR")}`,
-      date: todayStr,
+      date: todayIso(),
       type: "egreso",
     })
     return Boolean(created)
   }
 
-  // "Pagar resumen": registra el egreso por el total del ciclo actual y marca
-  // ese ciclo como pagado en la tarjeta, para no poder pagarlo dos veces.
+  // "Pagar resumen": registra el egreso por el resumen YA CERRADO (o los que
+  // hayan quedado impagos) y marca ese ciclo como pagado. El ciclo abierto no
+  // se puede pagar: todavía puede sumar consumos hasta la fecha de cierre.
   const handlePayCardCycle = async (card: creditCard, summary: cardCycleSummary) => {
-    if (summary.resumenActual <= 0) return
+    if (summary.resumenAPagar <= 0) return
 
     const created = await addTransaction({
-      amount: summary.resumenActual,
+      amount: summary.resumenAPagar,
       category: `Tarjeta: ${card.nombre}`,
-      description: `Pago resumen ${card.nombre} (vence ${summary.fechaVencimientoActual})`,
-      date: new Date().toISOString().split("T")[0],
+      description: `Pago resumen ${card.nombre} (cierre ${summary.fechaCierreAPagar}, vence ${summary.fechaVencimientoAPagar})`,
+      date: todayIso(),
       type: "egreso",
     })
 
     if (!created) return
 
-    await markCyclePaid(card.id, currentCardCycleKey(card.diaCierre))
+    await markCyclePaid(card.id, summary.cicloAPagar)
   }
 
   const handleAddService: React.ComponentProps<typeof ServiceForm>["onAdd"] = async service => {
@@ -252,32 +331,67 @@ export default function Dashboard() {
 
   const confirmDelete = async () => {
     if (!transactionToDelete) return
-    await removeTransaction(transactionToDelete.id)
+    const ok = await removeTransaction(transactionToDelete.id)
+    if (ok) await afterTransactionDeleted(transactionToDelete.id)
     setIsDeleteOpen(false)
     setTransactionToDelete(null)
   }
+
+  // Si el movimiento a borrar tiene parte compartida o es un cobro, lo avisamos.
+  const mensajeBorrado = useMemo(() => {
+    if (!transactionToDelete) return undefined
+    const base = "Se borra definitivamente y no se puede deshacer."
+    const deuda = sharedList.find(s => s.transaccionId === transactionToDelete.id && !s.cobradoAt)
+    if (deuda) return `${base} También se quita lo que te debe ${deuda.persona} (${formatArs(deuda.monto)}).`
+    const cobrados = sharedList.filter(s => s.cobroTransaccionId === transactionToDelete.id)
+    if (cobrados.length > 0) return `${base} Los gastos que saldaba vuelven a quedar pendientes en Compartidos.`
+    return undefined
+  }, [transactionToDelete, sharedList])
 
   const handleLogout = async () => {
     await logout()
   }
 
+  // "maxi.barrionuevo@gmail.com" -> "Maxi"
+  const nombreUsuario = useMemo(() => {
+    const local = user?.email?.split("@")[0] ?? ""
+    const primero = local.split(/[._\-+]/)[0] || local
+    return primero ? primero.charAt(0).toUpperCase() + primero.slice(1) : "de nuevo"
+  }, [user?.email])
+  const fechaHoy = new Date().toLocaleDateString("es-AR", { weekday: "long", day: "numeric", month: "long" })
+
   return (
     <div className="min-h-screen bg-[#F4F6F5]">
       <div className="p-4 md:p-8 space-y-6 md:space-y-7 text-slate-900 max-w-7xl mx-auto">
-        <header className="rounded-3xl border border-emerald-100 bg-white/90 backdrop-blur-sm shadow-lg px-5 md:px-8 py-4 md:py-5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-4">
-            <img src="./LogoCashFlow.webp" alt="Logo" className="h-11 md:h-12" />
-            <div>
-              <p className="text-xs uppercase tracking-wide text-slate-500">Panel financiero</p>
-              <h1 className="text-xl md:text-2xl font-semibold">Hola, {user?.email}</h1>
+        {isDemoMode && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900"
+          >
+            <FlaskConical className="w-4 h-4 mt-0.5 shrink-0 text-amber-700" aria-hidden />
+            <p>
+              <span className="font-semibold">Modo demo.</span> Estás viendo datos ficticios: lo que cargues se borra al
+              recargar la página.
+            </p>
+          </div>
+        )}
+
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 md:gap-4 min-w-0">
+            <img src="./LogoCashFlow.webp" alt="Cash Flow" className="h-10 md:h-12 shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-xl md:text-2xl font-semibold text-slate-900 truncate">Hola, {nombreUsuario}</h1>
+              <p className="text-sm text-slate-500 first-letter:uppercase">{fechaHoy}</p>
             </div>
           </div>
 
           <button
             onClick={handleLogout}
-            className="px-4 py-2 bg-[#2E6F40] text-white rounded-xl hover:bg-[#1f4e2a] transition"
+            className="inline-flex items-center gap-2 shrink-0 rounded-xl border border-slate-200 bg-white px-3 md:px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400"
           >
-            Cerrar sesión
+            <LogOut className="w-4 h-4" aria-hidden />
+            <span className="hidden sm:inline">Cerrar sesión</span>
+            <span className="sr-only sm:hidden">Cerrar sesión</span>
           </button>
         </header>
 
@@ -285,6 +399,8 @@ export default function Dashboard() {
           netWorth={netWorth}
           ingresosMes={delMes.ingresos}
           egresosMes={delMes.egresos}
+          ingresosMesAnterior={mesAnteriorAlDia.ingresos}
+          egresosMesAnterior={mesAnteriorAlDia.egresos}
           tasaAhorro={delMes.tasaAhorro}
           proximoServicio={proximoServicio}
         />
@@ -309,13 +425,18 @@ export default function Dashboard() {
               onDisconnect={mpDisconnect}
               onSync={handleMpSync}
             />
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-6">
-              <TransactionForm onAdd={handleAddTransaction} />
-              <RecentTransactions
-                transactions={transactionsList}
-                onEdit={onEdit}
-                onDelete={handleDeleteClick}
-              />
+            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+              <div className="lg:col-span-2">
+                <TransactionForm onAdd={handleAddTransaction} personas={personasCompartidas} />
+              </div>
+              <div className="lg:col-span-3">
+                <RecentTransactions
+                  transactions={transactionsList}
+                  onEdit={onEdit}
+                  onDelete={handleDeleteClick}
+                  shared={sharedList}
+                />
+              </div>
             </div>
           </div>
         )}
@@ -325,7 +446,7 @@ export default function Dashboard() {
             <SavingsSection
               savings={savings}
               loading={savingsLoading}
-              availableBalance={historicos.saldo}
+              availableBalance={netWorth.saldoLiquido}
               onUsdPurchase={handleUsdPurchase}
               onUpdateSavings={updateSavings}
             />
@@ -355,15 +476,30 @@ export default function Dashboard() {
         )}
 
         {activeTab === "servicios" && (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-            <ServiceForm userId={user?.id ?? ""} onAdd={handleAddService} />
-            <UpcomingServices
-              services={servicesList}
-              onPay={handlePayService}
-              onEdit={handleEditServiceClick}
-              onDelete={removeService}
-            />
+          <div className="grid grid-cols-1 lg:grid-cols-5 gap-6 items-start">
+            <div className="lg:col-span-2">
+              <ServiceForm userId={user?.id ?? ""} onAdd={handleAddService} />
+            </div>
+            <div className="lg:col-span-3">
+              <UpcomingServices
+                services={servicesList}
+                onPay={handlePayService}
+                onEdit={handleEditServiceClick}
+                onDelete={removeService}
+              />
+            </div>
           </div>
+        )}
+
+        {activeTab === "compartidos" && (
+          <SharedExpensesSection
+            shared={sharedList}
+            transactions={transactionsList}
+            loading={sharedLoading}
+            onCollect={handleCollectShared}
+            onUndo={handleUndoCollect}
+            onRemove={removeShared}
+          />
         )}
 
         <EditTransactionModal
@@ -377,6 +513,7 @@ export default function Dashboard() {
           isOpen={isDeleteOpen}
           onClose={() => setIsDeleteOpen(false)}
           onConfirm={confirmDelete}
+          message={mensajeBorrado}
         />
 
         <EditServiceModal

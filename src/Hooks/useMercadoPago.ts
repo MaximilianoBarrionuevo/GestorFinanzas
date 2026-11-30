@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
-import { supabase } from "../supabaseClient"
+import { isDemoMode, supabase } from "../supabaseClient"
 import { useToast } from "../Context/ToastContext"
 
 type MpStatus = {
@@ -42,6 +42,12 @@ export function useMercadoPago(userId: string | undefined) {
       setLoading(false)
       return
     }
+    // En modo demo no hay backend (/api): se muestra como "no conectado".
+    if (isDemoMode) {
+      setStatus({ connected: false, lastSyncedAt: null, connectedAt: null })
+      setLoading(false)
+      return
+    }
     try {
       const data = await authedFetch("/api/mercadopago/status")
       setStatus(data)
@@ -61,6 +67,10 @@ export function useMercadoPago(userId: string | undefined) {
   }, [refreshStatus])
 
   const connect = useCallback(async () => {
+    if (isDemoMode) {
+      showError("La conexión con Mercado Pago no está disponible en el modo demo.")
+      return
+    }
     setConnecting(true)
     try {
       const data = await authedFetch("/api/mercadopago/connect")

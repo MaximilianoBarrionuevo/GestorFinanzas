@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { PiggyBank, Wallet } from "lucide-react"
 import type { savingsBalance } from "../../../types/types"
+import { formatArs } from "../../../lib/Finance"
 
 type Props = {
   savings: savingsBalance
@@ -82,37 +83,44 @@ export default function SavingsSection({ savings, loading, availableBalance, onU
 
   if (loading) {
     return (
-      <div className="bg-white rounded-2xl shadow-md p-6">
+      <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6">
         <p className="text-gray-500">Cargando ahorros...</p>
       </div>
     )
   }
 
   return (
-    <div className="bg-white rounded-2xl shadow-md p-6 space-y-4">
-      <div className="flex items-center gap-2">
-        <PiggyBank className="text-[#2E6F40]" />
-        <h2 className="text-xl font-bold text-gray-800">Ahorros (Pesos / USD)</h2>
+    <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6 space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div>
+          <h2 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
+            <PiggyBank className="w-4 h-4 text-emerald-700" aria-hidden /> Ahorros
+          </h2>
+          <p className="text-sm text-slate-500">Plata apartada de tu saldo disponible.</p>
+        </div>
+        <dl className="flex gap-8 tabular-nums">
+          <div>
+            <dt className="text-xs text-slate-500">En pesos</dt>
+            <dd className="text-xl font-semibold text-slate-900">{formatArs(savings.ARS)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-slate-500">En dólares</dt>
+            <dd className="text-xl font-semibold text-slate-900">USD {savings.USD.toLocaleString("es-AR")}</dd>
+          </div>
+        </dl>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <div className="rounded-xl bg-[#F4F5F6] p-4">
-          <p className="text-sm text-gray-500">Ahorro en pesos</p>
-          <p className="text-2xl font-bold text-[#2E6F40]">${savings.ARS.toLocaleString("es-AR")}</p>
-        </div>
-        <div className="rounded-xl bg-[#F4F5F6] p-4">
-          <p className="text-sm text-gray-500">Ahorro en dólares</p>
-          <p className="text-2xl font-bold text-[#2E6F40]">USD {savings.USD.toLocaleString("en-US")}</p>
-        </div>
-      </div>
+      <p className="text-xs text-slate-500 tabular-nums">
+        Disponible para ahorrar o comprar dólares: <span className="font-medium text-slate-700">{formatArs(availableBalance)}</span>
+      </p>
 
       <form onSubmit={applyMovement} className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
         <div>
-          <label className="block text-sm text-gray-700 mb-1">Moneda</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Moneda</label>
           <select
             value={currency}
             onChange={e => setCurrency(e.target.value as Currency)}
-            className="w-full border rounded-lg px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200"
             disabled={saving}
           >
             <option value="ARS">Pesos (ARS)</option>
@@ -121,11 +129,11 @@ export default function SavingsSection({ savings, loading, availableBalance, onU
         </div>
 
         <div>
-          <label className="block text-sm text-gray-700 mb-1">Movimiento</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Movimiento</label>
           <select
             value={movementType}
             onChange={e => setMovementType(e.target.value as MovementType)}
-            className="w-full border rounded-lg px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200"
             disabled={saving}
           >
             <option value="deposit">Agregar ahorro</option>
@@ -134,21 +142,21 @@ export default function SavingsSection({ savings, loading, availableBalance, onU
         </div>
 
         <div>
-          <label className="block text-sm text-gray-700 mb-1">Monto</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">Monto</label>
           <input
             type="number"
             min={0}
             step="0.01"
             value={amount || ""}
             onChange={e => setAmount(Number(e.target.value))}
-            className="w-full border rounded-lg px-3 py-2"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200"
             placeholder={currency === "USD" ? "Ej: 100" : "Ej: 10000"}
             disabled={saving}
           />
         </div>
 
         <div>
-          <label className="block text-sm text-gray-700 mb-1">TCR (opcional)</label>
+          <label className="block text-sm font-medium text-slate-700 mb-1">TCR (opcional)</label>
           <input
             type="number"
             min={0}
@@ -156,7 +164,7 @@ export default function SavingsSection({ savings, loading, availableBalance, onU
             value={exchangeRate || ""}
             onChange={e => setExchangeRate(Number(e.target.value))}
             disabled={currency !== "USD" || movementType !== "deposit" || saving}
-            className="w-full border rounded-lg px-3 py-2 disabled:bg-gray-100 disabled:text-gray-400"
+            className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-200 disabled:bg-gray-100 disabled:text-gray-400"
             placeholder="Ej: 1300"
           />
         </div>
@@ -178,7 +186,7 @@ export default function SavingsSection({ savings, loading, availableBalance, onU
         </p>
       )}
 
-      {error && <p className="text-sm text-red-600">{error}</p>}
+      {error && <p className="text-sm text-rose-700">{error}</p>}
     </div>
   )
 }

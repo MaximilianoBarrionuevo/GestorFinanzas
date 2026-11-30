@@ -126,11 +126,38 @@ export type cardCycleItem = {
 }
 
 export type cardCycleSummary = {
+  // --- Resumen a pagar: el último ciclo YA CERRADO (más cualquier ciclo
+  // anterior que haya quedado impago). Es lo que tenés que pagar al vencimiento.
+  resumenAPagar: number
+  cicloAPagar: number // clave (año*12+mes) del último ciclo cerrado; se guarda al pagar
+  fechaCierreAPagar: string
+  fechaVencimientoAPagar: string
+  resumenAPagarPagado: boolean // true si el último ciclo cerrado ya se pagó
+  itemsAPagar: cardCycleItem[]
+
+  // --- Ciclo abierto: consumos que se siguen acumulando hasta el próximo cierre.
   resumenActual: number
-  deudaPendiente: number
-  cupoDisponible: number | null
   fechaCierreActual: string
   fechaVencimientoActual: string
-  cicloActualPagado: boolean
   items: cardCycleItem[]
+
+  // Todo lo no pagado: resumen a pagar + ciclo abierto + cuotas futuras.
+  deudaPendiente: number
+  cupoDisponible: number | null
 }
+// Parte de un egreso que otra persona te tiene que devolver (gasto compartido).
+// El egreso se registra por el total pagado; esto guarda cuánto te deben.
+export type sharedExpense = {
+  id: string
+  user_id: string
+  transaccionId: string
+  persona: string
+  monto: number
+  // null mientras está pendiente de cobro.
+  cobradoAt: string | null
+  // Ingreso "Reintegro" con el que se registró el cobro (null si se marcó sin registrar ingreso).
+  cobroTransaccionId: string | null
+  created_at: string
+}
+
+export type newSharedExpense = { transaccionId: string; persona: string; monto: number }

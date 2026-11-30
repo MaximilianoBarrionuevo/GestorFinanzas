@@ -11,7 +11,7 @@ import {
   X,
 } from "lucide-react"
 import type { investmentPosition, investmentPurchase, newInvestmentPurchase } from "../../../types/types"
-import { formatArs, formatSigned, calcAllocationByType, tipoLabel } from "../../../lib/Finance"
+import { formatArs, formatSigned, calcAllocationByType, tipoLabel, todayIso } from "../../../lib/Finance"
 import RegisterSaleModal from "./RegisterSaleModal"
 
 type Props = {
@@ -25,7 +25,6 @@ type AssetType = "CEDEAR" | "ACCION" | "CRYPTO" | "BONO" | "ETF" | "OTRO"
 type Currency = "USD" | "ARS"
 type LoadMode = "monto" | "cantidad"
 
-const today = new Date().toISOString().split("T")[0]
 
 const walletSuggestions = ["Binance", "Cocos", "Lemon", "Ualá", "Mercado Pago", "Nexo"]
 const cedearSuggestions = ["AAPL", "MSFT", "GOOGL", "AMZN", "TSLA", "NVDA", "META", "SPY"]
@@ -40,10 +39,13 @@ const defaultForm = {
   cantidad: 0, // usado en modo "cantidad": cuántas unidades compraste
   precioCompra: 0, // precio por unidad, en ambos modos
   moneda: "USD" as Currency,
-  fechaCompra: today,
+  fechaCompra: "", // se completa con la fecha de hoy (local) al abrir el formulario
   comision: 0,
   exchangeRate: 0,
 }
+
+/** Formulario vacío con la fecha de hoy calculada en el momento (no al cargar el módulo). */
+const newForm = () => ({ ...defaultForm, fechaCompra: todayIso() })
 
 export default function InvestmentSection({
   positions,
@@ -53,7 +55,7 @@ export default function InvestmentSection({
 }: Props) {
   const [formOpen, setFormOpen] = useState(false)
   const [sellModalOpen, setSellModalOpen] = useState(false)
-  const [form, setForm] = useState(defaultForm)
+  const [form, setForm] = useState(newForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const [expandedKey, setExpandedKey] = useState<string | null>(null)
@@ -138,7 +140,7 @@ export default function InvestmentSection({
       return
     }
 
-    setForm(defaultForm)
+    setForm(newForm())
     setFormOpen(false)
   }
 
@@ -146,7 +148,7 @@ export default function InvestmentSection({
 
   if (loading) {
     return (
-      <section className="rounded-3xl border border-emerald-100 bg-white/90 shadow-lg p-6 text-slate-400 text-sm">
+      <section className="rounded-2xl border border-slate-100 bg-white shadow-sm p-6 text-slate-400 text-sm">
         Cargando inversiones...
       </section>
     )
@@ -154,10 +156,10 @@ export default function InvestmentSection({
 
   return (
     <>
-    <section className="rounded-3xl border border-emerald-100 bg-white/90 backdrop-blur-sm shadow-lg p-6 md:p-7 space-y-5">
+    <section className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 inline-flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
             <TrendingUp className="w-6 h-6 text-emerald-600" />
             Inversiones
           </h2>
@@ -228,7 +230,7 @@ export default function InvestmentSection({
               type="button"
               onClick={() => {
                 setFormOpen(false)
-                setForm(defaultForm)
+                setForm(newForm())
                 setError("")
               }}
               className="text-slate-400 hover:text-slate-600"

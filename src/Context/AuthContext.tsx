@@ -54,9 +54,13 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
 
   const login = async (email: string, password: string) => {
     setLoading(true)
-    const { error } = await supabase.auth.signInWithPassword({ email, password })
-    if (error) throw error
-    setLoading(false)
+    try {
+      const { error } = await supabase.auth.signInWithPassword({ email, password })
+      if (error) throw error
+    } finally {
+      // Sin el finally, un login fallido dejaba `loading` en true para siempre.
+      setLoading(false)
+    }
   }
 
   const logout = async () => {

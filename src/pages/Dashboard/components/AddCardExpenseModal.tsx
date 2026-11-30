@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react"
 import { Landmark, ShoppingBag, X } from "lucide-react"
 import type { cardExpense, creditCard, newCardExpense } from "../../../types/types"
-import { formatArs } from "../../../lib/Finance"
+import { formatArs, todayIso } from "../../../lib/Finance"
 
 type Props = {
   isOpen: boolean
@@ -11,24 +11,26 @@ type Props = {
   onAdd: (expense: newCardExpense) => Promise<cardExpense | null>
 }
 
-const today = new Date().toISOString().split("T")[0]
 
 const defaultForm = {
   tarjetaId: "",
   descripcion: "",
   montoTotal: 0,
   cuotasTotal: 1,
-  fechaCompra: today,
+  fechaCompra: "", // se completa con la fecha de hoy (local) al abrir el formulario
 }
 
+/** Formulario vacío con la fecha de hoy calculada en el momento (no al cargar el módulo). */
+const newForm = () => ({ ...defaultForm, fechaCompra: todayIso() })
+
 export default function AddCardExpenseModal({ isOpen, onClose, cards, defaultCardId, onAdd }: Props) {
-  const [form, setForm] = useState(defaultForm)
+  const [form, setForm] = useState(newForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
 
   useEffect(() => {
     if (isOpen) {
-      setForm({ ...defaultForm, tarjetaId: defaultCardId ?? cards[0]?.id ?? "" })
+      setForm({ ...newForm(), tarjetaId: defaultCardId ?? cards[0]?.id ?? "" })
       setError("")
     }
   }, [isOpen, defaultCardId, cards])
@@ -87,10 +89,10 @@ export default function AddCardExpenseModal({ isOpen, onClose, cards, defaultCar
   }
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50 p-4">
+    <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-md p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-[#2E6F40] inline-flex items-center gap-2">
+          <h2 className="text-xl font-semibold text-slate-900 inline-flex items-center gap-2">
             <ShoppingBag className="w-5 h-5" /> Registrar gasto
           </h2>
           <button

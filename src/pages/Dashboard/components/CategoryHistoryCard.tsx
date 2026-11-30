@@ -36,7 +36,7 @@ export default function CategoryHistoryCard({ transactions }: Props) {
 
     if (categories.length === 0) {
         return (
-            <div className="bg-white/90 backdrop-blur-sm border border-slate-100 rounded-2xl shadow-md p-6">
+            <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6">
                 <h2 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
                     <History className="w-4 h-4 text-emerald-600" /> Balance histórico por categoría
                 </h2>
@@ -48,7 +48,7 @@ export default function CategoryHistoryCard({ transactions }: Props) {
     }
 
     return (
-        <div className="bg-white/90 backdrop-blur-sm border border-slate-100 rounded-2xl shadow-md p-6">
+        <div className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6">
             <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                 <h2 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
                     <History className="w-4 h-4 text-emerald-600" /> Balance histórico por categoría
@@ -57,7 +57,7 @@ export default function CategoryHistoryCard({ transactions }: Props) {
                 <select
                     value={selectedCat}
                     onChange={e => setSelectedCat(e.target.value)}
-                    className="rounded-lg border border-slate-200 text-xs px-2.5 py-1.5 text-slate-600 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                    className="max-w-full rounded-lg border border-slate-200 text-sm px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-200"
                 >
                     {categories.map(cat => (
                         <option key={cat} value={cat}>
@@ -67,24 +67,23 @@ export default function CategoryHistoryCard({ transactions }: Props) {
                 </select>
             </div>
 
-            <div className="grid grid-cols-3 gap-3">
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-center">
-                    <p className="text-xs text-slate-500">Ingresos</p>
-                    <p className="text-lg font-bold text-[#2E6F40] mt-0.5">{formatArs(totalIngresos)}</p>
+            <dl className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 rounded-xl border border-slate-100 tabular-nums">
+                <div className="flex sm:block items-baseline justify-between gap-3 px-4 py-3">
+                    <dt className="text-sm text-slate-500">Ingresos</dt>
+                    <dd className="text-lg font-semibold text-slate-900 sm:mt-0.5">{formatArs(totalIngresos)}</dd>
                 </div>
+                <div className="flex sm:block items-baseline justify-between gap-3 px-4 py-3">
+                    <dt className="text-sm text-slate-500">Egresos</dt>
+                    <dd className="text-lg font-semibold text-slate-900 sm:mt-0.5">{formatArs(totalEgresos)}</dd>
+                </div>
+                <div className="flex sm:block items-baseline justify-between gap-3 px-4 py-3">
+                    <dt className="text-sm text-slate-500">Balance</dt>
+                    <dd className={`text-lg font-semibold sm:mt-0.5 ${balance >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
+                        {balance >= 0 ? formatArs(balance) : `−${formatArs(Math.abs(balance))}`}
+                    </dd>
+                </div>
+            </dl>
 
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-center">
-                    <p className="text-xs text-slate-500">Egresos</p>
-                    <p className="text-lg font-bold text-red-600 mt-0.5">{formatArs(totalEgresos)}</p>
-                </div>
-
-                <div className="rounded-xl bg-slate-50 border border-slate-100 p-3 text-center">
-                    <p className="text-xs text-slate-500">Balance</p>
-                    <p className={`text-lg font-bold mt-0.5 ${balance >= 0 ? "text-[#2E6F40]" : "text-red-600"}`}>
-                        {balance >= 0 ? formatArs(balance) : `-${formatArs(Math.abs(balance))}`}
-                    </p>
-                </div>
-            </div>
         </div>
     )
 }

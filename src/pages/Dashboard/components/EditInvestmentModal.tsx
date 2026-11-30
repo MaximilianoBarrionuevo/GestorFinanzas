@@ -71,9 +71,9 @@ export default function EditInvestmentModal({ isOpen, onClose, onSave, purchase 
   }
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50 p-4">
+    <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
       <div className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-lg max-h-[90vh] overflow-y-auto">
-        <h2 className="text-xl font-bold text-[#2E6F40] mb-4">{esVenta ? "Editar venta" : "Editar compra"}</h2>
+        <h2 className="text-xl font-semibold text-slate-900 mb-4">{esVenta ? "Editar venta" : "Editar compra"}</h2>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="flex rounded-lg border border-slate-200 overflow-hidden">

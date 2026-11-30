@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { Landmark, WalletCards, X } from "lucide-react"
 import type { investmentPosition, investmentPurchase, newInvestmentPurchase } from "../../../types/types"
-import { formatArs, tipoLabel } from "../../../lib/Finance"
+import { formatArs, tipoLabel, todayIso } from "../../../lib/Finance"
 
 type LoadMode = "monto" | "cantidad"
 
@@ -12,7 +12,6 @@ type Props = {
   onRegisterSale: (sale: newInvestmentPurchase) => Promise<investmentPurchase | null>
 }
 
-const today = new Date().toISOString().split("T")[0]
 
 const defaultForm = {
   positionKey: "",
@@ -20,10 +19,13 @@ const defaultForm = {
   montoTotal: 0, // usado en modo "monto": cuánto querés vender, en la moneda de la posición
   cantidad: 0, // usado en modo "cantidad": cuántas unidades vendés
   precioVenta: 0, // precio por unidad al que vendés
-  fechaVenta: today,
+  fechaVenta: "", // se completa con la fecha de hoy (local) al abrir el formulario
   comision: 0,
   exchangeRate: 0,
 }
+
+/** Formulario vacío con la fecha de hoy calculada en el momento (no al cargar el módulo). */
+const newForm = () => ({ ...defaultForm, fechaVenta: todayIso() })
 
 /**
  * Modal dedicado para vender parte o toda una posición existente. Separado
@@ -32,7 +34,7 @@ const defaultForm = {
  * resultado es un ingreso de caja, no un egreso.
  */
 export default function RegisterSaleModal({ isOpen, onClose, positions, onRegisterSale }: Props) {
-  const [form, setForm] = useState(defaultForm)
+  const [form, setForm] = useState(newForm)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
 
@@ -45,7 +47,7 @@ export default function RegisterSaleModal({ isOpen, onClose, positions, onRegist
   // Reinicia el formulario cada vez que se abre, para no arrastrar datos de la venta anterior.
   useEffect(() => {
     if (isOpen) {
-      setForm(defaultForm)
+      setForm(newForm())
       setError("")
     }
   }, [isOpen])
@@ -78,7 +80,7 @@ export default function RegisterSaleModal({ isOpen, onClose, positions, onRegist
   }
 
   const handleSelectPosition = (key: string) => {
-    setForm({ ...defaultForm, positionKey: key })
+    setForm({ ...newForm(), positionKey: key })
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -145,10 +147,10 @@ export default function RegisterSaleModal({ isOpen, onClose, positions, onRegist
   }
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50 p-4">
+    <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
       <div className="bg-white rounded-2xl shadow-lg w-full max-w-lg max-h-[90vh] overflow-y-auto p-6">
         <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-bold text-rose-700">Registrar venta</h2>
+          <h2 className="text-xl font-semibold text-slate-900">Registrar venta</h2>
           <button
             type="button"
             onClick={onClose}

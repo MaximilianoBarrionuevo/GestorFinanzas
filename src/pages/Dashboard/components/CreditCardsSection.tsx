@@ -116,7 +116,7 @@ export default function CreditCardsSection({
 
   if (loading) {
     return (
-      <section className="rounded-3xl border border-emerald-100 bg-white/90 shadow-lg p-6 text-slate-400 text-sm">
+      <section className="rounded-2xl border border-slate-100 bg-white shadow-sm p-6 text-slate-400 text-sm">
         Cargando tarjetas...
       </section>
     )
@@ -124,10 +124,10 @@ export default function CreditCardsSection({
 
   return (
     <>
-    <section className="rounded-3xl border border-emerald-100 bg-white/90 backdrop-blur-sm shadow-lg p-6 md:p-7 space-y-5">
+    <section className="rounded-2xl border border-slate-100 bg-white shadow-sm p-5 md:p-6 space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-2xl font-semibold text-slate-900 inline-flex items-center gap-2">
+          <h2 className="text-lg font-semibold text-slate-900 inline-flex items-center gap-2">
             <CreditCard className="w-6 h-6 text-emerald-600" />
             Tarjetas de crédito
           </h2>
@@ -273,10 +273,15 @@ export default function CreditCardsSection({
 
                 <div className="flex items-end justify-between">
                   <div>
-                    <p className="text-xs text-slate-400">Resumen actual</p>
-                    <p className="text-xl font-bold text-slate-900">{formatArs(summary.resumenActual)}</p>
+                    <p className="text-xs text-slate-400">Resumen a pagar</p>
+                    <p className="text-xl font-bold text-slate-900">{formatArs(summary.resumenAPagar)}</p>
                   </div>
-                  <p className="text-xs text-slate-500">Vence {formatFecha(summary.fechaVencimientoActual)}</p>
+                  <p className="text-xs text-slate-500">Vence {formatFecha(summary.fechaVencimientoAPagar)}</p>
+                </div>
+
+                <div className="flex items-center justify-between text-xs text-slate-500">
+                  <span>Ciclo abierto (cierra {formatFecha(summary.fechaCierreActual)})</span>
+                  <span className="font-medium text-slate-700">{formatArs(summary.resumenActual)}</span>
                 </div>
 
                 {cupoUsadoPct != null && (
@@ -303,15 +308,21 @@ export default function CreditCardsSection({
                   </button>
                   <button
                     onClick={() => handlePay(card, summary)}
-                    disabled={summary.cicloActualPagado || summary.resumenActual <= 0 || payingId === card.id}
+                    disabled={summary.resumenAPagar <= 0 || payingId === card.id}
                     className={`flex-1 inline-flex items-center justify-center gap-1.5 text-xs font-medium rounded-lg px-2.5 py-2 transition ${
-                      summary.cicloActualPagado
+                      summary.resumenAPagar <= 0
                         ? "bg-emerald-50 text-emerald-700 border border-emerald-100"
                         : "bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-60"
                     }`}
                   >
                     <CheckCircle2 className="w-3.5 h-3.5" />
-                    {summary.cicloActualPagado ? "Ciclo pagado" : payingId === card.id ? "Pagando..." : "Pagar resumen"}
+                    {summary.resumenAPagar <= 0
+                      ? summary.resumenAPagarPagado
+                        ? "Resumen pagado"
+                        : "Nada para pagar"
+                      : payingId === card.id
+                      ? "Pagando..."
+                      : "Pagar resumen"}
                   </button>
                 </div>
               </div>

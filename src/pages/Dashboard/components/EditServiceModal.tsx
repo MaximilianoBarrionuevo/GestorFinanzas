@@ -37,9 +37,9 @@ export default function EditServiceModal({ isOpen, onClose, onSave, service }: P
   }
 
   return (
-    <div className="fixed inset-0 flex items-center justify-center bg-black/30 backdrop-blur-xs z-50">
+    <div className="fixed inset-0 flex items-center justify-center bg-slate-950/40 z-50 p-4">
       <div className="bg-white rounded-2xl shadow-lg p-6 w-full max-w-md">
-        <h2 className="text-xl font-bold text-[#2E6F40] mb-4">Editar servicio</h2>
+        <h2 className="text-xl font-semibold text-slate-900 mb-4">Editar servicio</h2>
         <p className="text-sm text-slate-500 -mt-3 mb-4">
           Por ejemplo, si te aumentó la cuota del gimnasio, actualizá el monto acá: el próximo "Descontar" ya va a usar el nuevo valor.
         </p>
