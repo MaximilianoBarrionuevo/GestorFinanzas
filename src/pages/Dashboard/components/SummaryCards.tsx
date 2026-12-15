@@ -1,4 +1,5 @@
-import { AlertTriangle, TrendingDown, TrendingUp } from "lucide-react"
+import { useEffect, useState } from "react"
+import { AlertTriangle, Eye, EyeOff, TrendingDown, TrendingUp } from "lucide-react"
 import { calcEstadoServicio, formatArs } from "../../../lib/Finance"
 import type { NetWorthSummary } from "../../../lib/Finance"
 import type { services } from "../../../types/types"
@@ -25,6 +26,28 @@ const COMPOSICION = {
   ahorroUsd: "#c98500",
   inversiones: "#9085e9",
 } as const
+
+const OCULTAR_KEY = "cashflow:ocultarSaldos"
+const MONTO_OCULTO = "$ ••••••"
+
+/** Preferencia "ocultar montos", recordada en este dispositivo. */
+function useOcultarSaldos() {
+  const [oculto, setOculto] = useState(() => {
+    try {
+      return localStorage.getItem(OCULTAR_KEY) === "1"
+    } catch {
+      return false
+    }
+  })
+  useEffect(() => {
+    try {
+      localStorage.setItem(OCULTAR_KEY, oculto ? "1" : "0")
+    } catch {
+      /* sin localStorage (modo privado): solo vale para esta sesión */
+    }
+  }, [oculto])
+  return [oculto, setOculto] as const
+}
 
 /** Variación % contra el mismo tramo del mes anterior. `subirEsBueno` define el color. */
 function Variacion({ actual, anterior, subirEsBueno }: { actual: number; anterior: number; subirEsBueno: boolean }) {
@@ -55,6 +78,9 @@ export default function SummaryCards({
   tasaAhorro,
   proximoServicio,
 }: Props) {
+  const [oculto, setOculto] = useOcultarSaldos()
+  const monto = (n: number) => (oculto ? MONTO_OCULTO : formatArs(n))
+
   const partes = [
     { key: "liquido", label: "Líquido disponible", valor: netWorth.saldoLiquido, color: COMPOSICION.liquido },
     { key: "ahorroArs", label: "Ahorro en pesos", valor: netWorth.ahorroArs, color: COMPOSICION.ahorroArs },
@@ -62,7 +88,7 @@ export default function SummaryCards({
       key: "ahorroUsd",
       label: "Ahorro en dólares",
       valor: netWorth.ahorroUsdArs ?? 0,
-      detalle: `USD ${netWorth.ahorroUsd.toLocaleString("es-AR")}`,
+      detalle: oculto ? "USD ••••" : `USD ${netWorth.ahorroUsd.toLocaleString("es-AR")}`,
       color: COMPOSICION.ahorroUsd,
     },
     { key: "inversiones", label: "Inversiones", valor: netWorth.valorInversiones, color: COMPOSICION.inversiones },
@@ -89,13 +115,32 @@ export default function SummaryCards({
 
   return (
     <div className="space-y-4">
-      {/* Patrimonio neto + composición */}
+      {/* Líquido disponible (lo que podés gastar) + composición del patrimonio */}
       <section className="rounded-3xl bg-gradient-to-br from-[#0f2a22] to-[#0a1f19] text-white shadow-lg shadow-emerald-950/20 p-6 md:p-8">
         <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-2">
           <div>
-            <h2 className="text-sm font-medium text-emerald-100/80">Patrimonio neto</h2>
-            <p className="text-4xl md:text-5xl font-bold tracking-tight tabular-nums mt-1">
-              {formatArs(netWorth.patrimonioNeto)}
+            <div className="flex items-center gap-2">
+              <h2 className="flex items-center gap-1.5 text-sm font-medium text-emerald-100/80">
+                <span className="size-2 shrink-0 rounded-sm" style={{ background: COMPOSICION.liquido }} aria-hidden />
+                Líquido disponible
+              </h2>
+              <button
+                type="button"
+                onClick={() => setOculto(o => !o)}
+                aria-pressed={oculto}
+                aria-label={oculto ? "Mostrar montos" : "Ocultar montos"}
+                title={oculto ? "Mostrar montos" : "Ocultar montos"}
+                className="-my-1 rounded-md p-1 text-emerald-100/60 hover:bg-white/10 hover:text-white transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-300"
+              >
+                {oculto ? <EyeOff className="w-4 h-4" aria-hidden /> : <Eye className="w-4 h-4" aria-hidden />}
+              </button>
+            </div>
+            <p
+              className={`text-4xl md:text-5xl font-bold tracking-tight tabular-nums mt-1 ${
+                netWorth.saldoLiquido < 0 && !oculto ? "text-rose-300" : ""
+              }`}
+            >
+              {monto(netWorth.saldoLiquido)}
             </p>
           </div>
           {netWorth.cotizacionUsd != null && (
@@ -121,14 +166,18 @@ export default function SummaryCards({
         )}
 
         <dl className="mt-4 grid grid-cols-2 md:grid-cols-4 gap-x-6 gap-y-4">
-          {partes.map(p => (
+          <div className="min-w-0">
+            <dt className="text-xs text-emerald-100/70">Patrimonio neto</dt>
+            <dd className="mt-0.5 font-semibold tabular-nums text-white">{monto(netWorth.patrimonioNeto)}</dd>
+          </div>
+          {partes.filter(p => p.key !== "liquido").map(p => (
             <div key={p.key} className="min-w-0">
               <dt className="flex items-center gap-1.5 text-xs text-emerald-100/70">
                 <span className="size-2 shrink-0 rounded-sm" style={{ background: p.color }} />
                 {p.label}
               </dt>
               <dd className={`mt-0.5 font-semibold tabular-nums ${p.valor < 0 ? "text-rose-300" : "text-white"}`}>
-                {p.key === "ahorroUsd" && netWorth.ahorroUsdArs == null ? p.detalle : formatArs(p.valor)}
+                {p.key === "ahorroUsd" && netWorth.ahorroUsdArs == null ? p.detalle : monto(p.valor)}
                 {p.key === "ahorroUsd" && netWorth.ahorroUsdArs != null && netWorth.ahorroUsd > 0 && (
                   <span className="block text-xs font-normal text-emerald-100/60">{p.detalle}</span>
                 )}
@@ -165,13 +214,13 @@ export default function SummaryCards({
       >
         <div>
           <h3 className="text-sm text-slate-500">Ingresos del mes</h3>
-          <p className="text-xl md:text-2xl font-semibold mt-1 text-slate-900 tabular-nums">{formatArs(ingresosMes)}</p>
+          <p className="text-xl md:text-2xl font-semibold mt-1 text-slate-900 tabular-nums">{monto(ingresosMes)}</p>
           <Variacion actual={ingresosMes} anterior={ingresosMesAnterior} subirEsBueno />
         </div>
 
         <div>
           <h3 className="text-sm text-slate-500">Egresos del mes</h3>
-          <p className="text-xl md:text-2xl font-semibold mt-1 text-slate-900 tabular-nums">{formatArs(egresosMes)}</p>
+          <p className="text-xl md:text-2xl font-semibold mt-1 text-slate-900 tabular-nums">{monto(egresosMes)}</p>
           <Variacion actual={egresosMes} anterior={egresosMesAnterior} subirEsBueno={false} />
         </div>
 
